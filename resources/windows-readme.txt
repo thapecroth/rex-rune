@@ -19,9 +19,9 @@ CONNECT TO AN EXISTING SERVER
 
        ssh -o BatchMode=yes -o StrictHostKeyChecking=yes devbox exit
 
-2. In Rex Rune choose Add host, then Enter an endpoint. Give the host
-   a name and enter your own endpoint, for example ssh://devbox.
-   You can also enter a trusted HTTPS endpoint.
+2. On first launch choose Enter endpoint. Give the host a name and enter
+   your own address, for example ssh://devbox or a trusted HTTPS URL.
+   For another server later, choose Add host, then Enter an endpoint.
 
 3. Select the host and open a session. If the SSH server uses a
    non-default socket, include the absolute path in the URL.

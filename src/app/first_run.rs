@@ -14,13 +14,75 @@ use super::{
     widgets::{Pill, app_logo, pill},
     workspace::Workspace,
 };
+use rex_rune::platform::local::LOCAL_SOCKET;
 use rune::{El, Tx, col, row, text};
 
 pub const TITLE: &str = "Connect to a Rex server";
-pub const BODY: &str = "Rex Rune shows terminals from a Rex server. Add a server you already use, or start Rex on this computer and Rex Rune will connect to it.";
-pub const ADD_HOST: &str = "Add host…";
-pub const USE_THIS_COMPUTER: &str = "Use this computer";
-pub const FOOTER: &str = "Rex Rune connects on its own when Rex starts on this computer.";
+pub const BODY: &str = if LOCAL_SOCKET {
+    "Rex Rune shows terminals from a Rex server. Add a server you already use, or start Rex on this computer and Rex Rune will connect to it."
+} else {
+    "Enter the SSH or HTTPS address of an existing Rex server, or find one on your Tailscale network."
+};
+pub const ADD_HOST: &str = if LOCAL_SOCKET {
+    "Add host…"
+} else {
+    "Find hosts…"
+};
+pub const DIRECT: &str = if LOCAL_SOCKET {
+    "Use this computer"
+} else {
+    "Enter endpoint…"
+};
+pub const DIRECT_KEY: &str = if LOCAL_SOCKET {
+    "first-run-use-this-computer"
+} else {
+    "first-run-enter-endpoint"
+};
+pub const FOOTER: &str = if LOCAL_SOCKET {
+    "Rex Rune connects on its own when Rex starts on this computer."
+} else {
+    "For an OpenSSH alias like devbox, enter ssh://devbox."
+};
+
+fn connection_buttons() -> El {
+    let discover = pill(
+        "first-run-add-host",
+        ADD_HOST,
+        if LOCAL_SOCKET {
+            Pill::Primary
+        } else {
+            Pill::Neutral
+        },
+        32.,
+        |s: &mut Workspace, tx: &mut Tx| s.perform(Intent::AddHost, tx),
+    )
+    .preserve_focus_on_press(true);
+    let direct = pill(
+        DIRECT_KEY,
+        DIRECT,
+        if LOCAL_SOCKET {
+            Pill::Neutral
+        } else {
+            Pill::Primary
+        },
+        32.,
+        |s: &mut Workspace, tx: &mut Tx| {
+            if LOCAL_SOCKET {
+                s.perform(Intent::Retry, tx);
+                tx.blur();
+            } else {
+                s.perform(Intent::AddHostManually, tx);
+            }
+        },
+    )
+    .preserve_focus_on_press(true);
+    let buttons = row().gap(8.).center();
+    if LOCAL_SOCKET {
+        buttons.child(discover).child(direct)
+    } else {
+        buttons.child(direct).child(discover)
+    }
+}
 
 /// Whether this window may still show the setup view, decided once at launch.
 #[derive(Debug, Default)]
@@ -85,36 +147,7 @@ impl Workspace {
                         .align(rune::Align::Center),
                 )
                 .child(rune::el().h(4.))
-                .child(
-                    row()
-                        .gap(8.)
-                        .center()
-                        .child(
-                            pill(
-                                "first-run-add-host",
-                                ADD_HOST,
-                                Pill::Primary,
-                                32.,
-                                |s: &mut Workspace, tx: &mut Tx| {
-                                    s.perform(Intent::AddHost, tx);
-                                },
-                            )
-                            .preserve_focus_on_press(true),
-                        )
-                        .child(
-                            pill(
-                                "first-run-use-this-computer",
-                                USE_THIS_COMPUTER,
-                                Pill::Neutral,
-                                32.,
-                                |s: &mut Workspace, tx: &mut Tx| {
-                                    s.perform(Intent::Retry, tx);
-                                    tx.blur();
-                                },
-                            )
-                            .preserve_focus_on_press(true),
-                        ),
-                )
+                .child(connection_buttons())
                 .child(
                     text(FOOTER)
                         .key("first-run-footer")

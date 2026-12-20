@@ -28,8 +28,9 @@ alias. The command should finish without asking for a password.
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes devbox exit
 ```
 
-In **Add host**, choose **Enter an endpoint…**, give the host a name and
-enter `ssh://devbox`. The client uses Windows OpenSSH to reach an existing
+On first launch, choose **Enter endpoint…**, give the host a name and
+enter `ssh://devbox`. For another server later, use **Add host → Enter
+an endpoint…**. The client uses Windows OpenSSH to reach an existing
 Rex socket. [SSH requirements and custom socket paths](hosts.md#ssh-hosts)
 describe the details. If your server already has an HTTPS URL, enter that
 URL instead. The console client in `Tools` also accepts `--endpoint`.

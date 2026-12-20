@@ -2,7 +2,10 @@
 //! person asks to connect, a host connects or the host list changes.
 use super::*;
 use crate::app::first_run;
-use rex_rune::{platform::local::default_socket_endpoint, settings::TabPosition};
+use rex_rune::{
+    platform::local::{LOCAL_SOCKET, default_socket_endpoint},
+    settings::TabPosition,
+};
 
 /// Words that say something went wrong, in any element's text, name or tooltip.
 const FAILURE_WORDS: &[&str] = &[
@@ -92,7 +95,7 @@ fn a_first_launch_shows_the_setup_view_with_no_failure_words() {
         for key in [
             "first-run",
             "first-run-add-host",
-            "first-run-use-this-computer",
+            first_run::DIRECT_KEY,
             "first-run-footer",
         ] {
             assert!(has(&rt, key), "{key} under {position:?}");
@@ -102,7 +105,7 @@ fn a_first_launch_shows_the_setup_view_with_no_failure_words() {
             first_run::TITLE,
             first_run::BODY,
             first_run::ADD_HOST,
-            first_run::USE_THIS_COMPUTER,
+            first_run::DIRECT,
             first_run::FOOTER,
         ] {
             assert!(texts.iter().any(|t| t == line), "{line:?} is drawn");
@@ -138,7 +141,7 @@ fn the_setup_view_fits_the_smallest_window() {
             "empty-title",
             "first-run-body",
             "first-run-add-host",
-            "first-run-use-this-computer",
+            first_run::DIRECT_KEY,
             "first-run-footer",
         ] {
             let e = elements
@@ -171,17 +174,30 @@ fn activity_sidebar_shows_no_failure_words_on_first_run_and_coverage_after_setup
     assert!(rt.state.activity_sidebar());
     assert!(!has(&rt, "terminal-coverage"));
     assert_eq!(failure_words(&rt), Vec::<String>::new());
-    click(&mut rt, "first-run-use-this-computer");
+    rt.update(|s, tx| s.perform(Intent::Retry, tx));
     rt.frame(1. / 60.);
     assert!(has(&rt, "terminal-coverage"));
 }
 
 #[test]
-fn use_this_computer_asks_to_connect_and_a_failure_shows_after() {
+fn direct_connection_opens_the_endpoint_form_or_retries_a_supported_socket() {
     let mut ws = first_launch(&["rex-rune"], None);
     let rx = capture_host(&mut ws, 0);
     ws.hosts[0].model.status = REFUSED.into();
     let mut rt = runtime_at(ws, (1440., 900.));
+    if !LOCAL_SOCKET {
+        assert!(!has(&rt, "first-run-use-this-computer"));
+        click(&mut rt, "first-run-enter-endpoint");
+        assert!(matches!(
+            rt.state.panel.as_ref().map(|p| &p.kind),
+            Some(PanelKind::Form(Form::AddHost))
+        ));
+        assert!(rt.state.first_run());
+        assert!(!rx.try_iter().any(|c| matches!(c, HostCommand::Reconnect)));
+        rt.update(|s, tx| s.close_panel(tx));
+        assert!(rt.state.first_run());
+        return;
+    }
     click(&mut rt, "first-run-use-this-computer");
     assert!(
         rx.try_iter().any(|c| matches!(c, HostCommand::Reconnect)),
