@@ -254,7 +254,8 @@ cargo test --locked --all-features --no-fail-fast
 | Fonts | Listed and resolved through DirectWrite by the code macOS uses with Core Text; a missing family falls back to Cascadia Mono, then Consolas. CI lists and resolves Consolas through DirectWrite and runs the headless UI suite; native window rendering remains untested |
 | Window chrome, input, clipboard and IME | Headless UI behavior is tested in CI; native interaction is not tested on Windows |
 | Primary selection | Windows has none; the setting is not shown |
-| Notifications, sounds, opening links, Show in folder | Not available yet. Opening a link or a folder fails with the system's "program not found"; Settings reports no notification service and no sound player |
+| Terminal web links | Ctrl+click an HTTP or HTTPS link to open it in the default browser. Plain text and OSC 8 hyperlinks both work. This does not enable remote URL actions, file links or app links. |
+| Notifications, sounds, other desktop links, Show in folder | Unavailable. Settings reports no notification service and no sound player. |
 | Updates | Source builds only; no installer or restart after an update |
 
 To try a host, run:

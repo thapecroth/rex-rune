@@ -1,6 +1,6 @@
 //! Handing a link, a folder or a file to the desktop: `xdg-open` and the file manager's
 //! D-Bus call on Linux, `open` on macOS. Terminal file and app links go through the
-//! desktop portal, on Linux only.
+//! desktop portal, on Linux only. Windows uses Rune for user-clicked web links.
 #[cfg(target_os = "linux")]
 pub mod portal;
 pub const PORTAL_SUPPORTED: bool = cfg!(target_os = "linux");
@@ -36,6 +36,11 @@ pub const OPENER: &str = if cfg!(target_os = "macos") {
     "xdg-open"
 };
 
+/// User gestures in a terminal can use Rune's default-browser request on Windows.
+/// This is independent of opening URLs on behalf of a remote client.
+pub const TERMINAL_WEB_LINKS_VIA_RUNE: bool = cfg!(windows);
+
+/// Whether the standalone desktop opener used by remote actions is available.
 pub const URL_SUPPORTED: bool = cfg!(unix);
 
 const MAX_URL_OPENERS: usize = 4;

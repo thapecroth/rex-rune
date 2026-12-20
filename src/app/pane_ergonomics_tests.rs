@@ -724,6 +724,50 @@ fn publish_link_terminal(ws: &mut Workspace) {
 }
 
 #[test]
+fn terminal_web_links_open_once_on_a_matching_modified_click() {
+    let (mut ws, _host) = tabbed_workspace("single");
+    let (sender, _sent) = flume::unbounded();
+    framed_terminal(
+        &mut ws,
+        "block:a",
+        &sender,
+        b"https://example.org/a?x=1&y=2\r\n\x1b]8;;http://example.org/b#part\x1b\\label\x1b]8;;\x1b\\\r\nmailto:test@example.org",
+    );
+    let mut rt = runtime_at(ws, (800., 500.));
+    settle(&mut rt);
+    let grid = rect(&rt, "grid:block:a");
+    let cell = rt.state.metrics().cell;
+    let mut click = |row: f32, release: f32, ctrl| {
+        let x = grid[0] + 1.5 * cell.0;
+        let y = |r: f32| grid[1] + (r + 0.5) * cell.1;
+        rt.physical_input(rune::PhysicalInput::Modifiers(Mods {
+            ctrl,
+            ..Mods::default()
+        }));
+        rt.pointer_move(x, y(row));
+        rt.pointer_down(x, y(row));
+        rt.pointer_move(x, y(release));
+        rt.pointer_up(x, y(release));
+        rt.physical_input(rune::PhysicalInput::Modifiers(Mods::default()));
+        rt.frame(1. / 60.);
+        if crate::app::platform::open::TERMINAL_WEB_LINKS_VIA_RUNE {
+            assert!(rt.state.opened_links.is_empty());
+            rt.take_url_requests()
+        } else {
+            assert!(rt.take_url_requests().is_empty());
+            std::mem::take(&mut rt.state.opened_links)
+        }
+    };
+    assert!(click(0., 0., false).is_empty());
+    assert!(click(0., 1., true).is_empty());
+    assert_eq!(click(0., 0., true), ["https://example.org/a?x=1&y=2"]);
+    assert_eq!(click(1., 1., true), ["http://example.org/b#part"]);
+    if crate::app::platform::open::TERMINAL_WEB_LINKS_VIA_RUNE {
+        assert!(click(2., 2., true).is_empty());
+    }
+}
+
+#[test]
 fn app_link_policy_requires_a_click_and_keeps_file_confirmation() {
     use rex_rune::settings::terminal::AppLinks;
     if !crate::app::platform::open::PORTAL_SUPPORTED {
@@ -874,7 +918,7 @@ fn local_file_link_asks_about_the_actual_path_and_defaults_to_cancel() {
     rt.pointer_move(30., 200.);
     let name = format!("تقرير-{}安全\u{200d}report.html", "report-".repeat(28));
     let path = format!("/{}{}", "long-directory/".repeat(90), name);
-    rt.update(|s, _| s.activate_link(&s.term_key("block:a"), Target::LocalPath(path)));
+    rt.update(|s, tx| s.activate_link(&s.term_key("block:a"), Target::LocalPath(path), tx));
     settle(&mut rt);
     if let Some(camera) = &mut camera {
         camera.snap(&mut rt, "file-link-long");
@@ -930,8 +974,13 @@ fn local_file_actions_require_the_same_live_local_terminal() {
     framed_terminal(&mut ws, "block:a", &sender, b"report");
     publish_link_terminal(&mut ws);
     let key = ws.term_key("block:a");
-    let ask =
-        |s: &mut Workspace| s.activate_link(&key, Target::LocalPath(path.to_str().unwrap().into()));
+    let ask = |s: &mut Workspace| {
+        s.activate_link(
+            &key,
+            Target::LocalPath(path.to_str().unwrap().into()),
+            &mut rune::Tx::default(),
+        )
+    };
     for endpoint in ["ssh://example.invalid", "unix:///tmp/custom.sock"] {
         ws.settings.hosts[0].endpoint = endpoint.into();
         ask(&mut ws);

@@ -823,7 +823,7 @@ fn pane_card(
                             .link_at(d.x, d.y, cell, options)
                             .is_some_and(|(_, l)| &l == pressed);
                         if let Some(link) = t.pressed_link.take().filter(|_| same) {
-                            s.activate_link(&k2, link.target);
+                            s.activate_link(&k2, link.target, tx);
                         }
                         return;
                     }

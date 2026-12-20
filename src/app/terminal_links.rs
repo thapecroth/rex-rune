@@ -1,7 +1,7 @@
 //! Confirm a terminal link against the live pane that offered it.
 use super::{
     panel::PanelKind,
-    platform::open::{PORTAL_SUPPORTED, portal},
+    platform::open::{PORTAL_SUPPORTED, TERMINAL_WEB_LINKS_VIA_RUNE, portal},
     workspace::{HostId, HostState, Workspace},
 };
 use rex_rune::{
@@ -68,9 +68,25 @@ impl Workspace {
             .then_some((host_epoch, model.stream_epoch, model.restore_generation))
     }
 
-    pub(super) fn activate_link(&mut self, key: &(HostId, String), target: Target) {
+    pub(super) fn activate_link(&mut self, key: &(HostId, String), target: Target, tx: &mut Tx) {
         if let Target::Url(uri) = target {
-            self.open_link(uri);
+            if !TERMINAL_WEB_LINKS_VIA_RUNE {
+                self.open_link(uri);
+            } else if !uri.starts_with("https://") && !uri.starts_with("http://") {
+                self.notify("Only HTTP and HTTPS links can be opened here.");
+            } else {
+                // The terminal parser already normalized the target. Let Rune validate it
+                // and ask the OS to open it, keeping the URL out of notices and logs.
+                let show_error =
+                    |s: &mut Self, error| s.notify(format!("Couldn't open link: {error}"));
+                if let Err(error) = tx.open_url_redacted_then(&uri, move |s, result, _| {
+                    if let Err(error) = result {
+                        show_error(s, error);
+                    }
+                }) {
+                    show_error(self, error);
+                }
+            }
             return;
         }
         if self.panel.is_some() {
