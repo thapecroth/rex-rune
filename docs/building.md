@@ -180,9 +180,9 @@ For a console client and a desktop app with an icon and no console window,
 see [Windows desktop and console clients](windows.md). The same compiler
 prerequisites apply.
 
-A source build only, for `x86_64-pc-windows-msvc`. There is no Windows release or
-installer. A contributor reported opening a native window on Windows 11 x64.
-Attachment to a real server is still untested. CI on `windows-2025` compiles the
+There is no official Windows release or installer. A source build for
+`x86_64-pc-windows-msvc` opened a native window and attached to an existing
+Linux Rex session over Windows OpenSSH. CI on `windows-2025` compiles the
 probes and app, runs the full unit and headless UI suite (including platform and
 DirectWrite font tests), separately runs the no-UI Ghostty VT and keymap
 integration tests, and checks Clippy, `--version` and `--help`. On 2026-11-13

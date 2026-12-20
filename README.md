@@ -36,8 +36,9 @@ client, launcher and icons, never the `rex` server.
 - **macOS: source build only.** Build with the Xcode command-line tools and Zig;
   an optional local ad-hoc `Rex Rune.app` wrapper enables notifications. See
   [macOS](docs/building.md#macos).
-- **Windows: MSVC source build only.** CI builds and tests it; native UI and
-  server attachment are untested. See [Windows](docs/building.md#windows).
+- **Windows x64 builds from source with MSVC.** See the [build requirements](docs/building.md#windows)
+  and the [desktop, console and Start menu guide](docs/windows.md). Windows
+  OpenSSH can attach to an existing Rex server.
 
 ## Capabilities
 
@@ -199,9 +200,9 @@ hands-on acceptance on every desktop.
 | Area | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Published builds | Stable x86_64 and aarch64 binaries, [latest release](https://github.com/shuv1337/rex-rune/releases/latest); pacman, `.deb`, `.rpm`, tarball, `install.sh`, Nix | Source only; no release, installer or notarization | Source only for MSVC; no release or installer |
-| Native UI and input | Exercised with private X11 and Wayland fixtures, not every desktop, compositor or input method | Title row and window checked by hand on macOS 27 Apple silicon; physical Option, dead keys and Finder-started acceptance not checked | Full unit/headless suite in CI (993 passed, 4 ignored); native window, physical input, clipboard, IME, HiDPI and server attachment untested |
-| Server attachment | Unix socket, HTTPS/WSS and SSH hosts | Local socket, HTTPS/WSS and SSH hosts checked from source builds | Network endpoints compile through the unchanged TCP/Rustls path; untested. Unix sockets and SSH hosts are refused; no named pipes |
-| Links and folders | `xdg-open` and the file manager | `open` and Finder | **Not available**: opening a link or Show in folder fails with the system's "program not found" |
+| Native UI and input | Exercised with private X11 and Wayland fixtures, not every desktop, compositor or input method | Title row and window checked by hand on macOS 27 Apple silicon; physical Option, dead keys and Finder-started acceptance not checked | Unit and headless tests in CI. A native window has been checked manually. Physical input, clipboard, IME and HiDPI still need wider testing. |
+| Server attachment | Unix socket, HTTPS/WSS and SSH hosts | Local socket, HTTPS/WSS and SSH hosts checked from source builds | [OpenSSH](docs/hosts.md#ssh-hosts) checked with an existing Linux server. TCP and Rustls hosts compile. No local Unix sockets or named pipes. |
+| Links and folders | `xdg-open` and the file manager | `open` and Finder | Ctrl+click HTTP and HTTPS terminal links to open the default browser. File links and Show in folder are unavailable. |
 | Notifications | freedesktop service over D-Bus | Notification centre only from a bundled, signed, registered `Rex Rune.app`; permission is requested once. Posting, replacement, seen-close, click and foreground banners after permission are unverified by hand | Not available; Settings reports no service |
 | Sounds | Optional activity sounds through an installed freedesktop player | `afplay` and the system alert sounds; implementation and fake-player tests only, with no native playback or audio-receipt check | Not available |
 | Downloads and uploads | API 13 downloads and API 11 uploads | Downloads and uploads as on Linux, subject to the macOS `~/Downloads` privacy prompt | Downloads refused before creating a file; uploads compile but are untested end to end |
