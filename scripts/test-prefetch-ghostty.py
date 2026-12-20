@@ -290,6 +290,26 @@ def extraction(temp):
         raises(prefetch.Fatal, lambda name=name: prefetch.entry_parts(name, ROOT_NAME))
 
 
+def windows_libc(temp):
+    libc = temp / 'sdk with spaces.txt'
+    libc.touch()
+    build = temp / 'pkg' / 'wuffs' / 'build.zig'
+    build.parent.mkdir(parents=True)
+    marker = b'            .link_libc = windows,\n            .extra_args = macro_flags,'
+    build.write_bytes(marker)
+    for bad in (None, '', libc.name, str(temp / 'missing'), str(temp)):
+        raises(prefetch.Fatal, lambda: prefetch.windows_libc(temp, bad), 'ZIG_LIBC')
+        assert build.read_bytes() == marker
+    prefetch.windows_libc(temp, str(libc))
+    patched = build.read_bytes()
+    assert b'.libc_file = if (windows)' in patched and b'get("ZIG_LIBC")' in patched
+    assert libc.name.encode() not in patched
+    for changed in (patched, marker * 2, b'new upstream'):
+        build.write_bytes(changed)
+        raises(prefetch.Fatal, lambda: prefetch.windows_libc(temp, str(libc)), 'changed')
+        assert build.read_bytes() == changed
+
+
 def zig_fetch(temp):
     runs, sleeps = [], []
 
@@ -332,7 +352,7 @@ def main():
     zig_options()
     retries_and_backoff()
     with tempfile.TemporaryDirectory() as temp:
-        for check in (tarball_download, urllib_errors, extraction, zig_fetch, github_env):
+        for check in (tarball_download, urllib_errors, extraction, windows_libc, zig_fetch, github_env):
             folder = Path(temp) / check.__name__
             folder.mkdir()
             check(folder)

@@ -232,6 +232,42 @@ packages; it reads the URL and hash from `GHOSTTY.lock` itself. Run it with
 and set the `GHOSTTY_SOURCE_DIR` and `ZIG_GLOBAL_CACHE_DIR` it prints before
 building.
 
+**Only for a custom Windows SDK.** With a standalone MSVC toolchain, Zig can
+use a `ZIG_LIBC` file while Ghostty's separate Wuffs C translator reports
+`WindowsSdkNotFound`. Pass `--windows-libc` when prefetching to use the
+same SDK for this step. You still need the compiler, linker, headers and
+libraries on the machine.
+
+Use your existing libc file or save `windows-libc.txt` in your home folder,
+outside the checkout. For Zig 0.17.1 on x64, replace each bracketed value
+with the absolute directory containing the named file. Keep the two empty
+entries. Save as UTF-8 without a byte order mark.
+
+```text
+include_dir=<Windows SDK UCRT headers containing stdlib.h>
+sys_include_dir=<MSVC headers containing vcruntime.h>
+crt_dir=<x64 UCRT libraries containing ucrt.lib>
+msvc_lib_dir=<x64 MSVC libraries containing vcruntime.lib>
+kernel32_lib_dir=<x64 Windows SDK libraries containing kernel32.lib>
+cc_dir=
+darwin_sdk_dir=
+```
+
+```powershell
+$env:ZIG_LIBC = (Resolve-Path -LiteralPath (Join-Path $HOME 'windows-libc.txt')).Path
+$work = Join-Path $env:TEMP ("rex-ghostty-" + [guid]::NewGuid())
+$env:ZIG_GLOBAL_CACHE_DIR = Join-Path $work "zig-cache"
+python scripts/prefetch-ghostty.py --work-dir $work --windows-libc
+if ($LASTEXITCODE -ne 0) { throw "Ghostty prefetch failed" }
+$env:GHOSTTY_SOURCE_DIR = Join-Path $work "ghostty-src"
+cargo build --locked --release --bin rex-rune
+```
+
+Keep all three variables set for the build. The option passes `ZIG_LIBC`
+to the translator in the freshly extracted copy. It leaves the verified
+archive, Cargo registry and normal Visual Studio builds alone. Use a fresh
+work directory when changing SDKs so Cargo sees a new source path.
+
 For contributors, the probe and test commands are separate from app setup:
 
 ```powershell

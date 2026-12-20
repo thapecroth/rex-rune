@@ -250,6 +250,26 @@ def extract(tarball, root, destination):
         raise Fatal(f'{tarball} has no {root}/build.zig')
 
 
+def windows_libc(source, libc):
+    """Pass ZIG_LIBC to the separate Wuffs translator in the extracted source only."""
+    if not libc or not Path(libc).is_absolute() or not Path(libc).is_file():
+        raise Fatal('--windows-libc needs ZIG_LIBC set to an absolute, existing libc file')
+    build = source / 'pkg' / 'wuffs' / 'build.zig'
+    if not build.is_file():
+        raise Fatal('no pkg/wuffs/build.zig, check whether --windows-libc is still needed')
+    text = build.read_bytes()
+    before = b'            .link_libc = windows,\n            .extra_args = macro_flags,'
+    if text.count(before) != 1:
+        raise Fatal('Wuffs translation changed, check whether --windows-libc is still needed')
+    # Look up the file at build time. Never splice a machine path into Zig source.
+    after = b'''            .link_libc = windows,
+            .libc_file = if (windows) .{
+                .direct = if (b.graph.environ_map.get("ZIG_LIBC")) |p| .{ .cwd_relative = p } else null,
+            } else .detect_darwin,
+            .extra_args = macro_flags,'''
+    build.write_bytes(text.replace(before, after))
+
+
 def zig_command(zig, mode, options):
     if mode == 'all':
         return [zig, 'build', '--fetch=all']
@@ -292,6 +312,8 @@ def main(argv=None):
                         help='the Zig global cache to fill (default: $ZIG_GLOBAL_CACHE_DIR)')
     parser.add_argument('--fresh-cache', action='store_true',
                         help='refuse a Zig cache that already has anything in it')
+    parser.add_argument('--windows-libc', action='store_true',
+                        help='let the Wuffs C translator use a custom Windows SDK via ZIG_LIBC')
     parser.add_argument('--fetch', choices=('vt', 'all'), default='vt',
                         help="which Zig packages: the VT build's (default) or every one")
     parser.add_argument('--lock', type=Path,
@@ -327,6 +349,9 @@ def main(argv=None):
         tarball = fetch_tarball(lock, work_dir, args.attempts, args.retry_delay)
         source = work_dir / 'ghostty-src'
         extract(tarball, lock['root'], source)
+        if args.windows_libc:
+            windows_libc(source, os.environ.get('ZIG_LIBC'))
+            print('Enabled ZIG_LIBC for Wuffs translation in the extracted source')
 
         zig = os.environ.get('ZIG', 'zig')
         version = subprocess.run([zig, 'version'], check=True, stdout=subprocess.PIPE,
