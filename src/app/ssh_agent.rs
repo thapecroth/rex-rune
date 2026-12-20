@@ -348,7 +348,7 @@ pub fn validate_socket_form(input: &str) -> Result<String, String> {
     parse_socket(input).map_err(str::to_owned)
 }
 
-/// Settings → Remote Hosts → SSH group. Returns `None` on platforms without SSH (Windows).
+/// Settings → Remote Hosts → SSH group. Omitted where agent selection is unavailable.
 pub fn section(s: &Workspace) -> Option<El> {
     if !s.ssh_agent.available {
         return None;

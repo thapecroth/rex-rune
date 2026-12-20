@@ -54,9 +54,8 @@ and reads `server.status`; it never attaches to a session or changes the server.
 
 ## SSH hosts
 
-An `ssh://` host is reached by forwarding the Rex server's Unix socket on that
-machine to a local one with `ssh -L` (OpenSSH's Unix-socket forwarding, so only
-`sshd` is needed there). Unless the endpoint names the socket
+An `ssh://` host is reached by forwarding the Rex server's Unix socket through
+OpenSSH. Unless the endpoint names the socket
 (`ssh://user@host/run/rex/server.sock`), the client first asks the machine where
 it is. It runs `rex server status --json --autostart=false` directly and reads
 the primary Unix listener or Unix endpoint. This works on a Rex gateway that
@@ -67,14 +66,25 @@ user's own server (`$XDG_RUNTIME_DIR/rex/server.sock` on Linux,
 `~/Library/Application Support/rex/server.sock` on macOS), then a shared server's
 `/run/rex/server.sock` or `/var/run/rex/server.sock`. If none is a socket, a
 read-only lookup reports the login, operating system, numeric uid and whether Rex
-is present on `PATH` or at `~/.local/bin/rex`. Windows clients do not support
-`ssh://` yet; add an HTTPS endpoint instead.
+is present on `PATH` or at `~/.local/bin/rex`.
 
 `ssh` runs with `BatchMode=yes` (it never prompts; use an agent for keys with
 passphrases), `StrictHostKeyChecking=yes` (unknown and changed keys are refused),
 keep-alives and `ControlMaster=no` (a
 shared connection in your SSH configuration is not used, since it would keep the
-forward after this client lets go). The local end lives in a directory of this
+forward after this client lets go).
+
+On Windows, first verify the host key and set up a non-interactive login with
+the Windows OpenSSH client. Add `ssh://devbox` (an SSH alias) or an endpoint
+such as `ssh://dev@host.example:2222/run/rex/server.sock`. The client uses the
+system OpenSSH installation and opens one `ssh -W /path/to/socket` process per
+WebSocket. Data travels through pipes. No TCP port or local socket is opened.
+This needs OpenSSH with Unix socket support for `-W` and a server that permits
+stream-local forwarding. Use an absolute socket path without spaces or colons.
+Host key management, server setup, agent selection and port forwarding in the
+app remain unavailable on Windows.
+
+On Unix, `ssh -L` forwards the socket to a local one in a directory of this
 process's own under `$XDG_RUNTIME_DIR/rex-rune` (on macOS, `rex-rune-<uid>` in
 your own temporary folder), which must be yours alone or the forward is refused,
 so two instances (or a probe alongside the app) forwarding the same machine don't
@@ -85,7 +95,7 @@ reconnects through a new one like any other disconnect, and the reason `ssh` gav
 to Retry. Edit host… shows the `ssh://` endpoint, where the user name and socket
 can be changed.
 
-Normally, the client waits for the remote `cat` to echo a byte before using the
+Normally, the Unix client waits for the remote `cat` to echo a byte before using the
 forward. It runs `sh -c 'exec cat'`, so an alias or function for `cat` in the
 login shell's startup files (fish's `alias cat=bat`, for example) cannot hold the
 byte back. Closing the client closes the input to `cat` and ends the forward, even

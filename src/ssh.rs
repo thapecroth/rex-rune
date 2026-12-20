@@ -1,6 +1,6 @@
 //! Reaching a Rex server over SSH. An `ssh://[user@]host[:port][/socket]` endpoint forwards the
-//! server's Unix socket on that machine to a local one with `ssh -L`, and the client attaches
-//! to the local end like any `unix://` endpoint. Only `sshd` is needed on the other side, so a
+//! server's Unix socket on that machine to a local one with `ssh -L`, or on Windows to each
+//! WebSocket's own `ssh -W` pipes. Only `sshd` is needed on the other side, so a
 //! machine with Tailscale SSH, or any SSH key already set up, works without configuring Rex
 //! there. Without a `/socket`, the machine is asked where its server listens: first its own
 //! `rex`, as the official client asks ([`STATUS`]), then a shell lookup ([`RESOLVE`]).
@@ -22,6 +22,7 @@ pub(crate) mod forward;
 pub mod hostkey;
 pub mod install;
 pub mod setup;
+pub(crate) mod stdio;
 
 /// Propagate the chosen SSH agent to a child command via `SSH_AUTH_SOCK` only.
 /// Never passes `-o IdentityAgent=...`, so `IdentityAgent` in `~/.ssh/config` still takes
@@ -86,6 +87,12 @@ pub enum KeyProblem {
 impl std::fmt::Display for KeyProblem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::Unknown if crate::platform::local::SSH_STDIO => {
+                "SSH host key not trusted. Verify the fingerprint with Windows OpenSSH before connecting."
+            }
+            Self::Changed if crate::platform::local::SSH_STDIO => {
+                "SSH host key changed. Connection refused. Verify the change with the host administrator."
+            }
             Self::Unknown => "SSH host key not trusted. Choose Check host key… before connecting.",
             Self::Changed => {
                 "SSH host key changed. Connection refused. Choose Check host key… for details."
@@ -319,6 +326,9 @@ impl Target {
     }
 
     pub fn setup_offer(&self, problem: &Problem) -> Option<SetupOffer> {
+        if !crate::platform::local::SSH_AVAILABLE {
+            return None;
+        }
         match problem {
             Problem::UnknownKey | Problem::ChangedKey => Some(SetupOffer::Key),
             Problem::NoServer(facts) if self.socket.is_none() && facts.rex => {
@@ -506,8 +516,15 @@ fn check_script(socket: &str) -> String {
     )
 }
 
-/// A running `ssh -L` forward. Dropping it ends the forward.
+/// The resolved endpoint for one host connection. Unix shares a local socket
+/// forward. On Windows each open WebSocket owns its SSH process instead.
 pub struct Tunnel {
+    endpoint: String,
+    forward: Option<SocketForward>,
+}
+
+/// A running `ssh -L` forward. Dropping it ends the forward.
+struct SocketForward {
     child: tokio::process::Child,
     /// Held here because `Child::wait` closes the stdin it still owns, and that would end the
     /// remote `cat` and with it the login the forward lives on.
@@ -521,7 +538,6 @@ pub struct Tunnel {
     /// pipe has drained.
     drained: Option<tokio::task::JoinHandle<()>>,
     local: PathBuf,
-    endpoint: String,
     target: Target,
 }
 
@@ -534,8 +550,7 @@ impl Tunnel {
         }
     }
 
-    /// Find the Rex socket on `target`, then forward it to a local socket and wait until the
-    /// local end accepts connections and the remote command, if any, has answered.
+    /// Find the Rex socket on `target` and prepare the platform's forwarding method.
     pub async fn open(target: &Target, agent: Option<&Path>) -> Result<Tunnel> {
         Self::open_with(target, std::ffi::OsStr::new("ssh"), agent, None).await
     }
@@ -546,14 +561,19 @@ impl Tunnel {
         agent: Option<&Path>,
         tunnel_dir: Option<&Path>,
     ) -> Result<Tunnel> {
-        crate::platform::local::require_ssh()?;
         let remote = resolve_with(target, ssh, agent).await?;
+        if crate::platform::local::SSH_STDIO {
+            return Ok(Self {
+                endpoint: stdio::resolved_endpoint(target, remote)?,
+                forward: None,
+            });
+        }
         let local = match tunnel_dir {
             Some(dir) => target.local_socket_in(dir),
             None => target.local_socket(),
         };
         let mut hold = Hold::Cat;
-        let mut tunnel = Tunnel::spawn(target, ssh, agent, &local, &remote, hold).await?;
+        let mut tunnel = SocketForward::spawn(target, ssh, agent, &local, &remote, hold).await?;
         let started = std::time::Instant::now();
         loop {
             if let Some(status) = tunnel.child.try_wait()? {
@@ -566,14 +586,18 @@ impl Tunnel {
                     // Dropping the refused forward removes the local socket and its
                     // directory, so it goes before the next one is made there.
                     drop(tunnel);
-                    tunnel = Tunnel::spawn(target, ssh, agent, &local, &remote, hold).await?;
+                    tunnel =
+                        SocketForward::spawn(target, ssh, agent, &local, &remote, hold).await?;
                     continue;
                 }
                 return Err(tunnel.exit_error(status));
             }
             let held = hold == Hold::NoCommand || tunnel.echoed.load(Ordering::Acquire);
             if held && crate::platform::local::connect(&tunnel.local).await.is_ok() {
-                return Ok(tunnel);
+                return Ok(Self {
+                    endpoint: format!("unix://{}", local.display()),
+                    forward: Some(tunnel),
+                });
             }
             ensure!(
                 started.elapsed() < Duration::from_secs(20),
@@ -584,6 +608,21 @@ impl Tunnel {
         }
     }
 
+    /// The endpoint to pass to the WebSocket transport.
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    /// Only a shared forward can end independently of its WebSockets.
+    pub async fn closed(&mut self) -> anyhow::Error {
+        match &mut self.forward {
+            Some(forward) => forward.closed().await,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+impl SocketForward {
     /// Start `ssh -L` from `local` to `remote`, held up as `hold` says.
     async fn spawn(
         target: &Target,
@@ -592,7 +631,7 @@ impl Tunnel {
         local: &Path,
         remote: &str,
         hold: Hold,
-    ) -> Result<Tunnel> {
+    ) -> Result<Self> {
         if let Some(parent) = local.parent() {
             crate::platform::local::prepare_tunnel_directory(parent).await?;
         }
@@ -633,7 +672,7 @@ impl Tunnel {
             .kill_on_drop(true)
             .spawn()
             .map_err(ssh_error)?;
-        let mut tunnel = Tunnel::adopt(child, target, local.to_path_buf());
+        let mut tunnel = Self::adopt(child, target, local.to_path_buf());
         // `cat` echoes this back once it runs; that is the sign the forward is held.
         if hold == Hold::Cat
             && let Some(stdin) = tunnel.stdin.as_mut()
@@ -643,7 +682,7 @@ impl Tunnel {
         Ok(tunnel)
     }
 
-    fn adopt(mut child: tokio::process::Child, target: &Target, local: PathBuf) -> Tunnel {
+    fn adopt(mut child: tokio::process::Child, target: &Target, local: PathBuf) -> Self {
         let stderr = Arc::new(Mutex::new(String::new()));
         let drained = child.stderr.take().map(|pipe| {
             let sink = stderr.clone();
@@ -665,13 +704,12 @@ impl Tunnel {
                 }
             });
         }
-        Tunnel {
+        Self {
             stdin: child.stdin.take(),
             echoed,
             child,
             stderr,
             drained,
-            endpoint: format!("unix://{}", local.display()),
             local,
             target: target.clone(),
         }
@@ -685,13 +723,8 @@ impl Tunnel {
         }
     }
 
-    /// The `unix://` endpoint of the local end.
-    pub fn endpoint(&self) -> &str {
-        &self.endpoint
-    }
-
     /// Resolves once the forward ends, with why.
-    pub async fn closed(&mut self) -> anyhow::Error {
+    async fn closed(&mut self) -> anyhow::Error {
         match self.child.wait().await {
             Ok(status) => self.exit_error(status),
             Err(error) => anyhow::Error::from(error).context("waiting for ssh"),
@@ -722,7 +755,7 @@ impl Tunnel {
     }
 }
 
-impl Drop for Tunnel {
+impl Drop for SocketForward {
     fn drop(&mut self) {
         let _ = self.child.start_kill();
         let _ = std::fs::remove_file(&self.local);
@@ -894,8 +927,7 @@ async fn run(
     agent: Option<&Path>,
     command: &str,
 ) -> Result<std::process::Output> {
-    crate::platform::local::require_ssh()?;
-    let mut cmd = tokio::process::Command::new(ssh);
+    let mut cmd = crate::platform::local::ssh_command(ssh)?;
     apply_agent_tokio(&mut cmd, agent);
     tokio::time::timeout(
         Duration::from_secs(30),
@@ -1132,7 +1164,7 @@ mod tests {
         let target = Target::parse("ssh://me@box").unwrap().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let local = temp.path().join("rex-tunnel.sock");
-        let mut tunnel = Tunnel::adopt(child, &target, local);
+        let mut tunnel = SocketForward::adopt(child, &target, local);
         assert!(
             tokio::time::timeout(Duration::from_millis(300), tunnel.closed())
                 .await
@@ -1381,14 +1413,14 @@ exec cat
             .await
             .unwrap();
         assert!(tunnel.endpoint().starts_with("unix://"));
-        assert!(tokio::net::UnixStream::connect(&tunnel.local).await.is_ok());
+        let local = tunnel.forward.as_ref().unwrap().local.clone();
+        assert!(tokio::net::UnixStream::connect(&local).await.is_ok());
         assert_eq!(
             std::fs::read_to_string(&log).unwrap(),
             "command\nnone\n",
             "cat first, then -N"
         );
 
-        let local = tunnel.local.clone();
         drop(tunnel);
         assert!(!local.exists());
 
@@ -1465,8 +1497,9 @@ exec sh -c 'cat() {{ held=$(command cat); printf "%s" "$held"; }}; eval "$1"' lo
         let tunnel = Tunnel::open_with(&target, ssh.as_os_str(), None, Some(&tunnels))
             .await
             .unwrap();
-        assert!(tunnel.echoed.load(Ordering::Acquire));
-        let forward = format!("{}:/run/rex/server.sock", tunnel.local.display());
+        let held = tunnel.forward.as_ref().unwrap();
+        assert!(held.echoed.load(Ordering::Acquire));
+        let forward = format!("{}:/run/rex/server.sock", held.local.display());
         assert_eq!(
             std::fs::read_to_string(&argv)
                 .unwrap()
