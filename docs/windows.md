@@ -1,5 +1,9 @@
 # Windows desktop and console clients
 
+For a ready-to-run ZIP or an installer, see the
+[Windows community release](windows-release.md). The section below covers
+building a local client from source.
+
 These are local, unsigned x64 source builds. They run the client only. You
 need an existing Rex server to use a terminal pane. There is no Windows
 server, updater or background service in this package.
@@ -38,9 +42,9 @@ To test a connection, replace the example with your own trusted endpoint.
 ```
 
 See [Hosts](hosts.md) for supported endpoints. Settings stay outside the
-package. The build does not copy your configuration or credentials. Keep
-the package local. See the [icon credits](../resources/icons/README.md)
-before considering redistribution.
+package. The build does not copy your configuration or credentials. Use the
+[release builder](windows-release.md#build-these-downloads) to bundle the
+third-party notices and check the distribution files.
 
 ## Optional Start menu shortcuts
 

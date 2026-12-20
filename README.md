@@ -1,5 +1,11 @@
 # Rex Rune
 
+> **Windows x64 community build** · [Download the portable ZIP](https://github.com/thapecroth/rex-rune/releases/latest/download/Rex-Rune-Windows-x64-Portable.zip) · [Get the MSI](https://github.com/thapecroth/rex-rune/releases/latest/download/Rex-Rune-Windows-x64-Setup.msi)
+>
+> For the portable version, choose **Extract All** and open **Rex Rune.exe**.
+> Both packages are unsigned clients for an existing Rex server.
+> [First connection and updates](docs/windows-release.md) · [Release notes and checksums](https://github.com/thapecroth/rex-rune/releases/latest)
+
 Rex Rune is an unofficial, independent native client for [Rex](https://www.superlogical.com/rex),
 the terminal multiplexer from Superlogical. It attaches to an existing Rex
 server. Closing the app detaches without stopping the server or its sessions.
@@ -8,8 +14,8 @@ stopped or the host restarts. On Linux with systemd, logging out of the host
 also ends the server and its sessions unless lingering is enabled for that login.
 It is written in Rust on [Rune](https://github.com/anomalyco/rune) with
 libghostty-vt for terminal emulation and the
-[`rexrs`](https://github.com/a10y/rexrs) control SDK. Published binaries are
-Linux-only; macOS and Windows build from source. Rex Rune is not affiliated
+[`rexrs`](https://github.com/a10y/rexrs) control SDK. Upstream publishes Linux
+binaries. This fork also packages Windows x64 clients. Rex Rune is not affiliated
 with, endorsed by or supported by Superlogical or the Rex authors.
 
 ![Rex Rune in the default Midnight theme, with three tabs, the sessions sidebar and a three-pane split showing a fictional project's file tree, source code and checks](docs/screenshot.png)
