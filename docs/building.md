@@ -176,6 +176,10 @@ acceptance and every native macOS interaction are not checked by that CI job.
 
 ## Windows
 
+For a console client and a desktop app with an icon and no console window,
+see [Windows desktop and console clients](windows.md). The same compiler
+prerequisites apply.
+
 A source build only, for `x86_64-pc-windows-msvc`. There is no Windows release or
 installer. A contributor reported opening a native window on Windows 11 x64.
 Attachment to a real server is still untested. CI on `windows-2025` compiles the
