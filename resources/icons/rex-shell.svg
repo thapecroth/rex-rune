@@ -1,48 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 80 80">
-  <title>Rex Terminal — Shell</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <title>Terminal ? Shell</title>
   <defs>
-    <radialGradient id="tile" gradientUnits="userSpaceOnUse" cx="80" cy="-6" r="113">
-      <stop offset="0%" stop-color="#493600"/>
-      <stop offset="22%" stop-color="#3d2400"/>
-      <stop offset="36%" stop-color="#371409"/>
-      <stop offset="50%" stop-color="#2b1119"/>
-      <stop offset="69%" stop-color="#1b0e20"/>
-      <stop offset="87%" stop-color="#0e1520"/>
-      <stop offset="100%" stop-color="#08191e"/>
-    </radialGradient>
-    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="80">
-      <stop offset="0%" stop-color="#7e3a15" stop-opacity="0.18"/>
-      <stop offset="48%" stop-color="#743129" stop-opacity="0.025"/>
-      <stop offset="100%" stop-color="#07081c" stop-opacity="0.35"/>
+    <linearGradient id="case" x2=".25" y2="1">
+      <stop stop-color="#315cca"/><stop offset=".62" stop-color="#0b2453"/><stop offset="1" stop-color="#0a102b"/>
     </linearGradient>
-    <linearGradient id="prompt" gradientUnits="userSpaceOnUse" x1="27" y1="16.5" x2="27" y2="63.5">
-      <stop offset="0%" stop-color="#ffe602"/>
-      <stop offset="17%" stop-color="#ffb506"/>
-      <stop offset="36%" stop-color="#ff8115"/>
-      <stop offset="46%" stop-color="#ff6620"/>
-      <stop offset="52%" stop-color="#fc5c3c"/>
-      <stop offset="62%" stop-color="#ed607b"/>
-      <stop offset="74%" stop-color="#d666df"/>
-      <stop offset="81%" stop-color="#b074fa"/>
-      <stop offset="89%" stop-color="#6b9cff"/>
-      <stop offset="100%" stop-color="#04d8fa"/>
-    </linearGradient>
-    <linearGradient id="cursor" gradientUnits="userSpaceOnUse" x1="36.5" y1="60" x2="63.5" y2="60">
-      <stop offset="0%" stop-color="#b67bff"/>
-      <stop offset="33%" stop-color="#d567ef"/>
-      <stop offset="100%" stop-color="#f5639e"/>
-    </linearGradient>
-    <filter id="light" color-interpolation-filters="sRGB" x="-60%" y="-70%" width="220%" height="240%"><feGaussianBlur stdDeviation="1.45"/></filter>
-    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="40" y2="80">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.185"/>
-      <stop offset="27%" stop-color="#ffffff" stop-opacity="0.035"/>
-      <stop offset="66%" stop-color="#ffffff" stop-opacity="0.01"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.14"/>
+    <linearGradient id="rim" x2=".32" y2="1">
+      <stop stop-color="#8dbfff"/><stop offset="1" stop-color="#0b2453"/>
     </linearGradient>
   </defs>
-  <path d="M 40,0 C 56.9,0 65.35,0 71.2,3.98 C 73.1,5.27 74.73,6.9 76.02,8.8 C 80,14.65 80,23.1 80,40 C 80,56.9 80,65.35 76.02,71.2 C 74.73,73.1 73.1,74.73 71.2,76.02 C 65.35,80 56.9,80 40,80 C 23.1,80 14.65,80 8.8,76.02 C 6.9,74.73 5.27,73.1 3.98,71.2 C 0,65.35 0,56.9 0,40 C 0,23.1 0,14.65 3.98,8.8 C 5.27,6.9 6.9,5.27 8.8,3.98 C 14.65,0 23.1,0 40,0 Z" fill="url(#tile)" opacity="1"/>
-  <path d="M 40,0 C 56.9,0 65.35,0 71.2,3.98 C 73.1,5.27 74.73,6.9 76.02,8.8 C 80,14.65 80,23.1 80,40 C 80,56.9 80,65.35 76.02,71.2 C 74.73,73.1 73.1,74.73 71.2,76.02 C 65.35,80 56.9,80 40,80 C 23.1,80 14.65,80 8.8,76.02 C 6.9,74.73 5.27,73.1 3.98,71.2 C 0,65.35 0,56.9 0,40 C 0,23.1 0,14.65 3.98,8.8 C 5.27,6.9 6.9,5.27 8.8,3.98 C 14.65,0 23.1,0 40,0 Z" fill="url(#shade)" opacity="1"/>
-  <g filter="url(#light)" opacity="0.4" transform="translate(0 .75)"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.95"><path stroke="url(#prompt)" d="M20,20 L40,40 20,60"/><path stroke="url(#cursor)" d="M40,60 H60"/></g></g>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.95"><path stroke="url(#prompt)" d="M20,20 L40,40 20,60"/><path stroke="url(#cursor)" d="M40,60 H60"/></g>
-  <path d="M 40,0 C 56.9,0 65.35,0 71.2,3.98 C 73.1,5.27 74.73,6.9 76.02,8.8 C 80,14.65 80,23.1 80,40 C 80,56.9 80,65.35 76.02,71.2 C 74.73,73.1 73.1,74.73 71.2,76.02 C 65.35,80 56.9,80 40,80 C 23.1,80 14.65,80 8.8,76.02 C 6.9,74.73 5.27,73.1 3.98,71.2 C 0,65.35 0,56.9 0,40 C 0,23.1 0,14.65 3.98,8.8 C 5.27,6.9 6.9,5.27 8.8,3.98 C 14.65,0 23.1,0 40,0 Z" transform="translate(.36 .36) scale(.991)" fill="none" stroke="url(#edge)" stroke-width=".72"/>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#rim)"/>
+  <rect x="3.3" y="3.3" width="57.4" height="57.4" rx="13.9" fill="url(#case)"/>
+  <path d="M5 43C20 41 38 25 59 22V46Q59 59 46 59H18Q5 59 5 46Z" fill="#0a102b" opacity=".19"/>
+  <path d="M18 20L32.5 32 18 44" fill="none" stroke="#f4fcff" stroke-width="6.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="32" y="41" width="18.5" height="6.3" rx="3.15" fill="#76ffd8"/>
+  <path d="M46.5 12.5Q47.2 19 53.5 19.5Q47.2 20 46.5 26.5Q45.8 20 39.5 19.5Q45.8 19 46.5 12.5Z" fill="#76ffd8"/>
 </svg>
