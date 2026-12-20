@@ -82,17 +82,55 @@ pub const HOST_OS: HostOs = if cfg!(target_os = "macos") {
     HostOs::Linux
 };
 
-/// Whether `ssh://` hosts and SSH agent selection are available on this platform.
+/// Whether SSH setup, agent selection and managed port forwards are available.
+/// Windows supports attachment separately, through OpenSSH's standard streams.
 pub const SSH_AVAILABLE: bool = !cfg!(windows);
+
+pub(crate) const SSH_STDIO: bool = cfg!(windows);
+
+/// Run both lookup and forwarding with the same OpenSSH client. On Windows use
+/// the system installation even when the app starts in an untrusted directory.
+pub(crate) fn ssh_command(program: &std::ffi::OsStr) -> anyhow::Result<tokio::process::Command> {
+    #[cfg(unix)]
+    {
+        Ok(tokio::process::Command::new(program))
+    }
+    #[cfg(windows)]
+    {
+        use anyhow::Context;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = if program == "ssh" {
+            let root = std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .context("Cannot locate Windows OpenSSH without SystemRoot")?;
+            tokio::process::Command::new(root.join("System32/OpenSSH/ssh.exe"))
+        } else {
+            tokio::process::Command::new(program)
+        };
+        cmd.creation_flags(CREATE_NO_WINDOW).args([
+            "-T",
+            "-o",
+            "ClearAllForwardings=yes",
+            "-o",
+            "ForwardAgent=no",
+            "-o",
+            "ForwardX11=no",
+            "-o",
+            "PermitLocalCommand=no",
+        ]);
+        Ok(cmd)
+    }
+}
 
 pub fn ssh_available() -> bool {
     SSH_AVAILABLE
 }
 
-/// SSH forwards to a local Unix socket. Refuse before discovering or starting anything.
+/// Features that need Unix support beyond ordinary attachment.
 pub fn require_ssh() -> anyhow::Result<()> {
     if !SSH_AVAILABLE {
-        anyhow::bail!("ssh:// hosts are not available on Windows yet");
+        anyhow::bail!("SSH setup, agent selection and port forwarding are unavailable on Windows");
     }
     Ok(())
 }
@@ -235,14 +273,36 @@ mod tests {
             error.to_string(),
             "Unix sockets are not available on Windows yet; add an https:// host"
         );
-        let error = crate::ssh::Tunnel::for_endpoint("ssh://example.com")
-            .await
-            .err()
-            .unwrap();
-        assert_eq!(
-            error.to_string(),
-            "ssh:// hosts are not available on Windows yet"
+        assert!(require_ssh().is_err());
+        let target = crate::ssh::Target::parse("ssh://devbox").unwrap().unwrap();
+        assert!(
+            target
+                .setup_offer(&crate::ssh::Problem::UnknownKey)
+                .is_none()
         );
+        assert!(
+            crate::ssh::KeyProblem::Unknown
+                .to_string()
+                .contains("Windows OpenSSH")
+        );
+        assert!(
+            !crate::ssh::KeyProblem::Changed
+                .to_string()
+                .contains("Check host key")
+        );
+        let cmd = ssh_command(std::ffi::OsStr::new("ssh")).unwrap();
+        let program = std::path::Path::new(cmd.as_std().get_program());
+        assert!(program.is_absolute() && program.ends_with("System32/OpenSSH/ssh.exe"));
+        let args: Vec<_> = cmd.as_std().get_args().collect();
+        for option in [
+            "-T",
+            "ClearAllForwardings=yes",
+            "ForwardAgent=no",
+            "ForwardX11=no",
+            "PermitLocalCommand=no",
+        ] {
+            assert!(args.contains(&std::ffi::OsStr::new(option)));
+        }
         assert!(
             crate::ssh::Tunnel::for_endpoint("https://example.com")
                 .await

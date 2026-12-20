@@ -247,7 +247,7 @@ cargo test --locked --all-features --no-fail-fast
 | VT decoding and command-line startup | Linked and run in CI; no native window check |
 | `https://`, `wss://`, `http://`, `ws://` hosts | The unchanged TCP and Rustls path compiles; real server attachment is untested |
 | Local host and `unix://` | Refused with a message suggesting an `https://` host. Use `--endpoint` or `REX_SERVER` to choose a network host. Once another host is saved, the unsupported `unix://` placeholder can be removed and will not be added back unless explicitly requested. Named pipes are not implemented |
-| `ssh://` hosts | Refused before starting SSH; no loopback TCP forwarding |
+| `ssh://` hosts | Attach to an existing Rex server through Windows OpenSSH. Each WebSocket uses `ssh -W` and private pipes. No loopback listener. See [SSH hosts](hosts.md#ssh-hosts) for requirements and limitations. |
 | Downloads | Refused before creating a file or asking the server for a ticket; CI tests the refusal boundary, not a working download store |
 | Uploads | Compile with portable random IDs; end-to-end uploads are untested |
 | Folders | Settings in `%APPDATA%\rex-rune`, state in `%LOCALAPPDATA%\rex-rune`, home from `USERPROFILE`, else `HOMEDRIVE` with `HOMEPATH`. Missing AppData variables fall back to `<home>\AppData\Roaming` and `<home>\AppData\Local`. The default download folder is `<home>\Downloads`, though downloads are refused |
@@ -264,7 +264,13 @@ To try a host, run:
 .\target\debug\rex-rune.exe --endpoint https://my-host.example.ts.net --session work
 ```
 
-This is not a verified Windows attachment recipe.
+The HTTPS example is unverified on Windows. To use an existing SSH alias with
+a verified host key and non-interactive login, replace `devbox` and `work` below
+with your alias and an existing session.
+
+```powershell
+.\target\debug\rex-rune.exe --endpoint ssh://devbox --session work
+```
 
 ## Development
 

@@ -420,6 +420,16 @@ async fn open_socket(
     protocol: &str,
     config: Option<WebSocketConfig>,
 ) -> Result<Socket> {
+    if crate::platform::local::SSH_STDIO
+        && let Some(target) = crate::ssh::Target::parse(endpoint)?
+    {
+        // As for a Unix socket, the SSH destination is not the HTTP Host.
+        let (request, _) = request_for("ws://localhost", path, protocol)?;
+        let stream = crate::ssh::stdio::connect(&target)?;
+        return handshake(request, stream, protocol, config, None)
+            .await
+            .context("Rex over SSH failed. Check OpenSSH -W Unix socket forwarding");
+    }
     let (request, request_url) = request_for(endpoint, path, protocol)?;
     let stream = io(endpoint, &request_url).await?;
     handshake(request, stream, protocol, config, None).await
