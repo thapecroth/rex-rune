@@ -1,6 +1,5 @@
 #Requires -Version 5.1
-# Make a per-user shortcut to a locally built GUI. No credentials, network calls
-# or startup script. A named profile lives outside the build and the checkout.
+# Make a per-user shortcut. Only -LocalServer opts into starting Rex at launch.
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string] $AppDirectory = (Join-Path $PSScriptRoot '..\dist\Rex Rune'),
@@ -9,14 +8,18 @@ param(
     [string] $ProfileName,
     [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]{0,62}\z')]
     [string] $SshAlias,
+    [string] $LocalServer,
+    [switch] $StartTailscale,
     [string] $ThemeFile
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if (($SshAlias -or $ThemeFile) -and !$ProfileName) {
+if (($SshAlias -or $ThemeFile -or $LocalServer) -and !$ProfileName) {
     throw 'Use -ProfileName to keep new settings separate from your current workspace.'
 }
+if ($LocalServer -and $SshAlias) { throw 'Choose either a local server or an SSH host.' }
+if ($StartTailscale -and !$LocalServer) { throw '-StartTailscale requires -LocalServer.' }
 if (!$ShortcutDirectory) { throw 'No per-user Start menu found.' }
 $exe = Get-Item -LiteralPath (Join-Path $AppDirectory 'Rex Rune.exe')
 $folder = Get-Item -LiteralPath $ShortcutDirectory
@@ -39,8 +42,16 @@ if ($ProfileName) {
             throw 'Profile already exists. To reuse its workspace, omit -SshAlias and -ThemeFile.'
         }
     }
-    if ($env:REX_SERVER) {
+    if ($env:REX_SERVER -and !$LocalServer) {
         Write-Warning 'REX_SERVER takes priority over a saved host when the app starts.'
+    }
+}
+if ($LocalServer) {
+    $server = Get-Item -LiteralPath $LocalServer
+    $launcher = Get-Item -LiteralPath (Join-Path $exe.DirectoryName 'Rex Local.exe')
+    if ($server.PSIsContainer -or $server.FullName -notmatch '\A[A-Za-z]:[\\/].*[\\/]rex\.exe\z' -or
+        $launcher.PSIsContainer -or $launcher.FullName -notmatch '\A[A-Za-z]:[\\/]') {
+        throw 'Choose a local Rex Rune build and the path to rex.exe.'
     }
 }
 if ($ThemeFile) {
@@ -56,15 +67,25 @@ if (!$PSCmdlet.ShouldProcess($link, 'Create Rex Rune shortcut and any new profil
 $shell = New-Object -ComObject WScript.Shell
 $pending = Join-Path $folder.FullName ("rex-rune-" + [guid]::NewGuid() + ".lnk")
 $shortcut = $shell.CreateShortcut($pending)
-$shortcut.TargetPath = $exe.FullName
-$shortcut.WorkingDirectory = $exe.DirectoryName
+if ($LocalServer) {
+    $shortcut.TargetPath = $launcher.FullName
+    $arguments = '--server "' + $server.FullName + '" --config "' + $settings + '"'
+    $shortcut.Description = 'Start the local Rex server and open Rex Rune'
+    if ($StartTailscale) {
+        $arguments += ' --tailscale'
+        $shortcut.Description = 'Start Rex with owner-only Tailscale access and open Rex Rune'
+    }
+} else {
+    $shortcut.TargetPath = $exe.FullName
+}
 $shortcut.Arguments = $arguments
 $shortcut.IconLocation = $exe.FullName + ',0'
+$shortcut.WorkingDirectory = $exe.DirectoryName
 
 if ($newProfile) {
     $data = @{}
-    if ($SshAlias) {
-        $endpoint = "ssh://$SshAlias"
+    if ($SshAlias -or $LocalServer) {
+        $endpoint = if ($LocalServer) { 'unix:///rex/server.sock' } else { "ssh://$SshAlias" }
         $data.hosts = @(@{ label = $ProfileName; endpoint = $endpoint; remote_control = $false })
         $data.last_host = $endpoint
         $data.client_label = 'Windows'

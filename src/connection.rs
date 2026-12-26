@@ -222,6 +222,9 @@ impl Options {
         let exec = split_exec(&mut arguments);
         let matches = command.try_get_matches_from_mut(arguments)?;
         let mut options = Self::from_arg_matches(&matches).map_err(|e| e.with_cmd(&command))?;
+        options.endpoint = options
+            .endpoint
+            .map(crate::platform::local::normalize_endpoint);
         if let Some(exec) = exec {
             options.exec = exec
                 .into_iter()
