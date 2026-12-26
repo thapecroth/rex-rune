@@ -1,21 +1,36 @@
 //! Where a Rex server on this machine listens.
 use std::path::PathBuf;
 
+#[cfg(windows)]
+mod pipe;
+
 /// An explicit Rex endpoint from the environment, ignoring a blank value.
 pub fn env_endpoint() -> Option<String> {
     std::env::var("REX_SERVER")
         .ok()
         .filter(|s| !s.trim().is_empty())
+        .map(normalize_endpoint)
 }
 
-/// The endpoint of this user's own server: nonblank `REX_SERVER`, else the socket the Rex
-/// server makes by default on Unix. Windows keeps a valid but unsupported placeholder.
+/// A Windows Rex shell sets REX_SERVER to its full pipe URL. Recognize only our
+/// own default address and keep one stable host identity for it and the Local entry.
+pub(crate) fn normalize_endpoint(endpoint: String) -> String {
+    #[cfg(windows)]
+    if let Some(sid) = endpoint.strip_prefix("npipe:////./pipe/rex-")
+        && pipe::account_sid().is_ok_and(|ours| ours == sid)
+    {
+        return default_socket_endpoint();
+    }
+    endpoint
+}
+
+/// The endpoint of this user's own server: nonblank `REX_SERVER`, else its local endpoint.
 ///
 /// | Platform | Socket |
 /// | --- | --- |
 /// | Linux and other Unix | `$XDG_RUNTIME_DIR/rex/server.sock`, else `/run/user/<uid>/rex/server.sock` |
 /// | macOS | `~/Library/Application Support/rex/server.sock` |
-/// | Windows | `unix:///rex/server.sock` (unsupported placeholder) |
+/// | Windows | `unix:///rex/server.sock` (alias for the current user's default named pipe) |
 pub fn default_endpoint() -> String {
     env_endpoint().unwrap_or_else(default_socket_endpoint)
 }
@@ -24,15 +39,13 @@ pub fn default_socket_endpoint() -> String {
     format!("unix://{}", default_socket().display())
 }
 
-/// The socket of this user's own server on Unix, whatever `REX_SERVER` says: the one a
-/// probe that creates sessions must never be pointed at. A placeholder on Windows.
+/// The local socket or its Windows alias, whatever `REX_SERVER` says. A probe that
+/// creates sessions must never be pointed at this user's own server.
 pub fn default_socket() -> PathBuf {
     #[cfg(windows)]
     {
-        // A local Windows Rex server listens on a named pipe (W8). Keep a valid endpoint
-        // for the default Local host until there is a pipe transport, and refuse at connect.
-        // It is saved in workspace.json as it is: when the pipe transport arrives, a saved
-        // Local host with exactly this endpoint is the one to point at the pipe.
+        // Keep the existing Local host and its saved selections across upgrades.
+        // The SID belongs to this computer and never goes into workspace.json.
         PathBuf::from("/rex/server.sock")
     }
     #[cfg(unix)]
@@ -48,7 +61,7 @@ pub fn default_socket() -> PathBuf {
     }
 }
 
-/// Open a local Unix socket, or explain why this platform cannot attach to it.
+/// Open the local transport without starting a server.
 pub async fn connect(path: &std::path::Path) -> anyhow::Result<Box<dyn crate::transport::Io>> {
     #[cfg(unix)]
     {
@@ -56,8 +69,11 @@ pub async fn connect(path: &std::path::Path) -> anyhow::Result<Box<dyn crate::tr
     }
     #[cfg(windows)]
     {
-        let _ = path;
-        anyhow::bail!("Unix sockets are not available on Windows yet; add an https:// host")
+        anyhow::ensure!(
+            path.as_os_str() == default_socket().as_os_str(),
+            "Windows supports only unix:///rex/server.sock for the local Rex server"
+        );
+        Ok(Box::new(pipe::connect().await?))
     }
 }
 
@@ -263,16 +279,42 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
-    async fn unsupported_transports_explain_how_to_connect() {
-        let error =
-            crate::transport::socket("unix:///rex/server.sock", "/api/control", "rex.json.v1")
-                .await
-                .err()
-                .unwrap();
-        assert_eq!(
-            error.to_string(),
-            "Unix sockets are not available on Windows yet; add an https:// host"
-        );
+    async fn windows_only_maps_the_exact_local_alias_to_a_pipe() {
+        assert_eq!(default_socket_endpoint(), "unix:///rex/server.sock");
+        for path in [
+            "/other.sock",
+            "/rex/./server.sock",
+            "/rex/server.sock/",
+            r"\\.\pipe\other",
+        ] {
+            let error = connect(std::path::Path::new(path)).await.err().unwrap();
+            assert!(error.to_string().contains("only unix:///rex/server.sock"));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_our_default_pipe_url_is_an_alias_for_local() {
+        let address = format!("npipe:////./pipe/rex-{}", pipe::account_sid().unwrap());
+        let options = crate::connection::Options::try_from_arguments(
+            ["rex-rune", "--endpoint", &address],
+            false,
+        )
+        .unwrap();
+        assert_eq!(options.endpoint.unwrap(), default_socket_endpoint());
+        for other in [
+            format!("{address}-custom"),
+            "npipe:////./pipe/rex-S-1-0-0".into(),
+            address.replace("./pipe", "other/pipe"),
+            "ssh://other".into(),
+        ] {
+            assert_eq!(normalize_endpoint(other.clone()), other);
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn windows_ssh_supports_attachment_without_setup() {
         assert!(require_ssh().is_err());
         let target = crate::ssh::Target::parse("ssh://devbox").unwrap().unwrap();
         assert!(
@@ -313,8 +355,7 @@ mod tests {
         crate::settings::validate_host("Local", &endpoint).unwrap();
         assert_eq!(
             endpoint,
-            std::env::var("REX_SERVER")
-                .unwrap_or_else(|_| format!("unix://{}", default_socket().display()))
+            env_endpoint().unwrap_or_else(default_socket_endpoint)
         );
     }
 
