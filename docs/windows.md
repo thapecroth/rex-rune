@@ -1,8 +1,50 @@
 # Windows desktop and console clients
 
-These are local, unsigned x64 source builds. They run the client only. You
-need an existing Rex server to use a terminal pane. There is no Windows
-server, updater or background service in this package.
+These unsigned x64 builds contain the client. Install the Windows Rex server
+separately for local terminals, or connect to a remote host.
+
+## Local Windows server
+
+Install the [Windows server from Superlogical](https://www.superlogical.com/rex/docs/windows/installation)
+and keep `rex.exe` and `OpenConsole.exe` together. With the directory on your
+user PATH, open a new PowerShell window and run the following. Here `$dir`
+is the folder containing your built Rex Rune client.
+
+```powershell
+rex server start
+rex server status
+& "$dir\rex-rune.exe" --endpoint unix:///rex/server.sock --new work
+```
+
+Use `--session work` instead of `--new work` to reopen that session.
+Closing the window leaves the terminal running. `rex ls` lists sessions.
+The [server](https://www.superlogical.com/rex/docs/windows/running) runs until
+you stop it or sign out. Stopping it ends the running programs in its sessions.
+
+The built-in Local host keeps its saved address `unix:///rex/server.sock`.
+On Windows this selects `\\.\pipe\rex-<SID>` for your account. The client
+checks the owner and opens the control and terminal connections directly.
+It needs no WSL, SSH server, TCP port or firewall change. The server's own
+default `npipe:` URL works in `REX_SERVER` and `--endpoint`. Custom pipe names
+and nonempty `REX_RUNTIME_DIR` are unsupported.
+
+### Optional remote access
+
+Local setup leaves Tailscale off. To access every session on this server from
+your other devices, use **Settings → Server → Built-in Tailscale**. Rex joins
+your tailnet as a separate device. Use **Copy** next to the sign-in link,
+open it in your browser and sign in privately. Keep access for other tailnet
+members off. Once HTTPS is available, use the **Tailscale address** in
+**Add host** on another device signed in with the same account.
+
+This shares live terminals, including the ability to type commands. It does
+not move sessions or change a separate SSH host. The PC and server must stay
+running. See [Rex remote access](https://www.superlogical.com/rex/docs/linux/remote-access)
+for MagicDNS and HTTPS requirements.
+
+The switch applies to the running server. To turn it off, use the same
+switch or run `rex server tailscale off`. To remove the device's login, use
+`rex server tailscale logout`. Keep sign-in links and server logs out of bug reports.
 
 ## Build
 
@@ -22,13 +64,14 @@ if ($LASTEXITCODE -ne 0) { throw "Windows build failed" }
 Choose a **new** directory. Without `--output`, the script uses
 `dist\Rex Rune` under the checkout. Neither choice requires administrator
 access or changes `PATH`. The script runs Cargo with `--locked`, adds icon
-and version resources, checks both executables, then puts the finished
+and version resources, checks all three executables, then puts the finished
 folder in place. It leaves any existing destination alone.
 
 | File | Use |
 | --- | --- |
 | `Rex Rune.exe` | Open a desktop window without a console. |
 | `rex-rune.exe` | Run the same client from PowerShell with help, output and exit status. |
+| `Rex Local.exe` | Start the personal Windows server and open the GUI from a local shortcut. |
 | `SHA256SUMS.txt` | Compare the local builds with `Get-FileHash`. The hashes do not authenticate a publisher. |
 
 To test a connection, replace the example with your own trusted endpoint.
@@ -57,16 +100,38 @@ Add `-WhatIf` to preview the change, or pass `-ShortcutDirectory` with
 an existing folder to put the link there. Existing shortcuts are never
 replaced. Keep the app folder at the same path after creating a shortcut.
 
+### Start the local server on demand
+
+To create **Rex Rune - Local** with a separate workspace, supply the path to
+your installed server. Use a new profile name or reuse an existing local profile.
+
+```powershell
+.\scripts\windows-shortcut.ps1 -AppDirectory $dir -ProfileName Local -LocalServer (Get-Command rex.exe).Source
+```
+
+This shortcut runs a native launcher. It asks Rex to start the personal server
+if needed, then opens the local host. Use **New session** if the server is empty.
+This creates no service or sign-in entry. Regular client launches and reconnects
+only attach. Keep the client folder and server at the paths used to create
+the shortcut.
+
+To request owner-only Tailscale on every **new** server started by this
+shortcut, add `-StartTailscale` when creating it. This is optional. The launcher
+leaves an already running server's settings unchanged. To stop enabling
+Tailscale on future starts, recreate the shortcut without that option.
+Turning off the live switch alone lasts until the next server start.
+
 ### Private profiles
 
 Use a short name made of letters, digits, underscores or hyphens, starting
 with a letter or digit. Each name gets a separate workspace under
 `%APPDATA%\rex-rune\profiles\start-<name>` (or under `REX_CONFIG_DIR`).
 The profile stays local. The shortcut contains its path, so keep both out
-of source control. To recreate a link, remove the old link and pass just
-`-AppDirectory` and `-ProfileName`. The script reuses your existing
-workspace without editing it. Remove a profile folder only if you want to
-discard its preferences and saved selections too.
+of source control. To recreate a link, remove the old link and supply
+`-AppDirectory` and `-ProfileName`. For a shortcut that also starts the
+server, include `-LocalServer` again and optionally `-StartTailscale`.
+The script reuses your existing workspace without editing it. Remove a
+profile folder only if you want to discard its settings and saved selections.
 
 On builds with [Windows SSH attachment](hosts.md#ssh-hosts), you can start
 with an existing Windows OpenSSH alias. Replace `devbox` with your own
@@ -120,6 +185,9 @@ folder. Your settings and remote sessions remain.
 ```powershell
 python scripts/test-windows-app.py
 python scripts/test-windows-shortcut.py
+$test = Join-Path $env:TEMP ("rex-local-" + [guid]::NewGuid() + ".exe")
+rustc --edition=2024 --test scripts/windows-local.rs -o $test
+if ($LASTEXITCODE -eq 0) { & $test }
 ```
 
 These tests check the icon directory, executable headers and refusal to
@@ -127,3 +195,5 @@ overwrite an existing folder. The build itself also runs both clients
 with `--version` and the console client with `--help`.
 The Windows shortcut tests use temporary folders and real shell links
 without launching the app, contacting a host or touching the Start menu.
+The launcher tests check local paths, accepted arguments and opt-in
+Tailscale settings without starting a server.

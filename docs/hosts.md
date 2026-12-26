@@ -15,6 +15,10 @@ the server defines the terminal splits. Host endpoints must be `unix://` with an
 absolute path, `https://`, `http://`, `wss://` or `ws://` URLs, or
 `ssh://[user@]host[:port][/socket]`.
 
+On Windows, the [local server](windows.md#local-windows-server) uses a named pipe.
+To add it back after removing the default host, enter `unix:///rex/server.sock`.
+This address is an alias on Windows. Other Unix socket paths are unavailable.
+
 ## Endpoints and discovery
 
 **Add host** (the sidebar's footer, Settings → Remote Hosts, Commands, or the

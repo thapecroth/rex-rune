@@ -250,7 +250,7 @@ What it needs and what it never does:
   is never taken for it, and there is no setting to pick another one. Rex Rune never starts, stops, probes or reconfigures a server for this, makes
   no extra connection and creates no session. With no such host, or while its server
   is not running, every host keeps its own keymap, and the layer arrives when the
-  server does. Windows has no local socket transport yet, so nothing changes there.
+  server does. On Windows, the Local host uses your account's default Rex named pipe.
 - The Rex servers still do all the resolving. Each host gets the same `client.keymap`
   request as before. Rex Rune then sends the host's resolved bindings (keys, action
   names and arguments) to this computer's server as a lower layer and uses the map it

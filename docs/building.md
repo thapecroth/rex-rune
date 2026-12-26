@@ -207,8 +207,8 @@ cargo run --locked --bin rex-rune
 
 The two `rustup` steps are one-time setup. After the build you can launch
 `target\debug\rex-rune.exe` directly. No Rex server is needed to open Settings.
-To use a terminal pane, attach to an existing session on a network host as
-shown below.
+To use a terminal pane, [start a Windows Rex server](windows.md#local-windows-server)
+or attach to a network host as shown below.
 
 If the `ghostty-vt-sys` build script cannot download its source because TLS
 verification fails, fetch and verify the archive yourself. These are the exact URL
@@ -286,7 +286,7 @@ cargo test --locked --all-features --no-fail-fast
 | --- | --- |
 | VT decoding and command-line startup | Linked and run in CI; no native window check |
 | `https://`, `wss://`, `http://`, `ws://` hosts | The unchanged TCP and Rustls path compiles; real server attachment is untested |
-| Local host and `unix://` | Refused with a message suggesting an `https://` host. Use `--endpoint` or `REX_SERVER` to choose a network host. Once another host is saved, the unsupported `unix://` placeholder can be removed and will not be added back unless explicitly requested. Named pipes are not implemented |
+| Local host and `unix://` | The existing Local address `unix:///rex/server.sock` opens your account's default Rex named pipe. Tested with Rex Server 1.0.1 (API 31). Other Unix socket paths and custom runtime directories are unsupported. |
 | `ssh://` hosts | Attach to an existing Rex server through Windows OpenSSH. Each WebSocket uses `ssh -W` and private pipes. No loopback listener. See [SSH hosts](hosts.md#ssh-hosts) for requirements and limitations. |
 | Downloads | Refused before creating a file or asking the server for a ticket; CI tests the refusal boundary, not a working download store |
 | Uploads | Compile with portable random IDs; end-to-end uploads are untested |

@@ -88,6 +88,17 @@ def compile_client(resource):
     raise ValueError('Cargo reported no rex-rune executable')
 
 
+def compile_launcher(directory, resource):
+    # Keep the linker's PDB, which may contain build paths, outside the package.
+    binary = resource.parent / 'Rex Local.exe'
+    launcher = directory / 'Rex Local.exe'
+    subprocess.run(['rustc', '--edition=2024', '-O', 'scripts/windows-local.rs',
+                    '-C', f'link-arg={resource}', '-o', binary], cwd=ROOT, check=True)
+    check_image(binary, 2)
+    shutil.copyfile(binary, launcher)
+    return launcher
+
+
 def check_image(path, subsystem):
     """Require an x64 PE32+ image with the requested Windows subsystem."""
     with path.open('rb') as file:
@@ -110,7 +121,8 @@ def package(destination):
         work = Path(tmp)
         app = work / 'package'
         app.mkdir()
-        binary = compile_client(resources(work, version))
+        resource = resources(work, version)
+        binary = compile_client(resource)
         cli, gui = app / CLI, app / GUI
         shutil.copyfile(binary, cli)
         check_image(cli, 3)
@@ -124,11 +136,12 @@ def package(destination):
         subprocess.run(['editbin.exe', '/nologo', '/subsystem:windows', gui], check=True)
         check_image(gui, 2)
         subprocess.run([gui, '--version'], check=True, timeout=30)
+        launcher = compile_launcher(app, resource)
         shutil.copyfile(ROOT / 'LICENSE', app / 'LICENSE')
         shutil.copyfile(ROOT / 'resources/icons/README.md', app / 'icon-credits.md')
         shutil.copyfile(ROOT / 'resources/fonts/SymbolsNerdFont-LICENSE', app / 'SymbolsNerdFont-LICENSE')
         with (app / 'SHA256SUMS.txt').open('w', encoding='ascii', newline='\n') as sums:
-            for path in (cli, gui):
+            for path in (cli, gui, launcher):
                 with path.open('rb') as file:
                     digest = hashlib.file_digest(file, 'sha256').hexdigest()
                 sums.write(f'{digest}  {path.name}\n')
@@ -142,7 +155,7 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'win32':
         parser.error('use a Windows x64 Developer PowerShell')
-    for tool in ('cargo.exe', 'rc.exe', 'editbin.exe'):
+    for tool in ('cargo.exe', 'rustc.exe', 'rc.exe', 'editbin.exe'):
         if not shutil.which(tool):
             parser.error(f'{tool} is missing, check the Rust MSVC and Windows SDK setup')
     try:

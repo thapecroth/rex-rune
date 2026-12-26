@@ -30,16 +30,17 @@ class ShortcutTests(unittest.TestCase):
              self.root, *args], env=self.env, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stderr)
 
-    def check_link(self, name, arguments):
+    def check_link(self, name, arguments, target=None):
         link = self.root / f'{name}.lnk'
         self.assertTrue(link.is_file())
         subprocess.run([*SHELL, '-Command', '''
             $ErrorActionPreference = 'Stop'
             $link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_LINK)
             if ($link.TargetPath -ne $env:TEST_APP -or
-                $link.WorkingDirectory -ne (Split-Path -Parent $env:TEST_APP) -or
+                $link.WorkingDirectory -ne $env:TEST_DIR -or
                 $link.Arguments -ne [string]$env:TEST_ARGS) { throw 'Unexpected shortcut' }
-        '''], env=dict(self.env, TEST_LINK=str(link), TEST_APP=str(self.exe), TEST_ARGS=arguments),
+        '''], env=dict(self.env, TEST_LINK=str(link), TEST_APP=str(target or self.exe),
+                       TEST_DIR=str(self.root), TEST_ARGS=arguments),
                        check=True)
 
     def test_default_and_existing_shortcut(self):
@@ -87,6 +88,28 @@ class ShortcutTests(unittest.TestCase):
         self.assertNotIn('hosts', data)
         self.assertEqual(data['chrome_theme'], 'custom:Night sky')
         self.assertEqual((self.work.parent / 'themes' / theme.name).read_bytes(), theme.read_bytes())
+
+    def test_local_start_is_explicit_and_uses_only_the_local_profile(self):
+        server = self.root / 'rex.exe'
+        server.touch()
+        launcher = self.root / 'Rex Local.exe'
+        args = ('-ProfileName', 'Work', '-LocalServer', server)
+        self.shortcut(*args, success=False)
+        launcher.touch()
+        self.shortcut(*args, '-SshAlias', 'remote', success=False)
+        self.shortcut(*args, '-WhatIf')
+        self.assertFalse(self.config.exists())
+        self.shortcut(*args)
+        data = json.loads(self.work.read_bytes())
+        self.assertEqual(data['hosts'], [dict(label='Work', endpoint='unix:///rex/server.sock',
+                                              remote_control=False)])
+        self.assertFalse(data['sync_shared_hosts'])
+        expected = f'--server "{server}" --config "{self.work}"'
+        self.check_link('Rex Rune - Work', expected, target=launcher)
+        (self.root / 'Rex Rune - Work.lnk').unlink()
+        self.shortcut('-ProfileName', 'Work', '-StartTailscale', success=False)
+        self.shortcut(*args, '-StartTailscale')
+        self.check_link('Rex Rune - Work', expected + ' --tailscale', target=launcher)
 
     def test_bad_inputs_leave_no_profile_or_link(self):
         for args in (['-ProfileName', '../escape'], ['-ThemeFile', self.exe], ['-SshAlias', 'devbox'],
